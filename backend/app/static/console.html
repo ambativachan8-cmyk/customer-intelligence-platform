@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer Intelligence Console</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e7ec; --accent:#1f4e79;
+          --p1:#b42318; --p2:#b54708; --p3:#475467; --ok:#027a48; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--accent); color:#fff; }
+  header h1 { font-size:16px; margin:0; }
+  header select { padding:6px 8px; border-radius:6px; border:0; }
+  .note { font-size:12px; opacity:.85; }
+  main { display:grid; grid-template-columns:minmax(280px,360px) 1fr; gap:16px; padding:16px 20px; }
+  @media (max-width:860px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--accent); text-transform:uppercase; letter-spacing:.04em; }
+  .case { padding:10px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; cursor:pointer; }
+  .case:hover, .case.sel { border-color:var(--accent); background:#eef4fa; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .badge { font-size:11px; padding:2px 7px; border-radius:999px; background:#eef0f3; color:var(--p3); white-space:nowrap; }
+  .P1 { background:#fee4e2; color:var(--p1); } .P2 { background:#fef0c7; color:var(--p2); }
+  .ok { background:#d1fadf; color:var(--ok); }
+  .muted { color:var(--muted); font-size:12px; }
+  .turn { padding:6px 10px; border-radius:8px; margin:4px 0; background:#f2f4f7; }
+  .turn.customer { background:#eef4fa; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td, th { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  textarea, input[type=text] { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  button { padding:7px 12px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; font:inherit; }
+  button.alt { background:#fff; color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .stat b { display:block; font-size:20px; }
+  .err { color:var(--p1); }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>E-commerce Customer Intelligence Console</h1>
+    <div class="note">Synthetic demo data · demo identity mode (CIP_AUTH=demo); the API uses bearer tokens by default</div></div>
+  <label>Signed in as
+    <select id="user">
+      <option value="maya.manager">Maya – Operations Manager</option>
+      <option value="ravi.refunds">Ravi – Refunds Specialist</option>
+      <option value="asha.support">Asha – Support Agent</option>
+      <option value="neha.techops">Neha – Technical Operations</option>
+    </select></label>
+</header>
+<main>
+  <section>
+    <div class="card"><h2>Queue</h2><div id="who" class="muted"></div><div id="queue"></div></div>
+  </section>
+  <section>
+    <div class="card" id="dash"></div>
+    <div class="card"><h2>Ask the knowledge base</h2>
+      <div class="row"><input type="text" id="q" placeholder="e.g. How long do card refunds take?"><button id="ask">Ask</button></div>
+      <div id="kb" style="margin-top:8px"></div></div>
+    <div class="card" id="detail"><h2>Case</h2><div class="muted">Select a case from the queue.</div></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let selected = null;
+async function api(path, opts = {}) {
+  const r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-User": $("user").value, ...(opts.headers || {})}});
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+function badges(c) {
+  return `<span class="badge ${c.priority}">${c.priority}</span><span class="badge">${esc(c.department)}</span>` +
+    `<span class="badge ${c.status.startsWith("resolved") || c.status.endsWith("human") ? "ok" : ""}">${esc(c.status)}</span>` +
+    (c.decision ? `<span class="badge">${esc(c.decision)}</span>` : "") +
+    (c.management_attention ? `<span class="badge P1">management</span>` : "");
+}
+async function loadQueue() {
+  const me = await api("/api/v1/me");
+  $("who").textContent = `${me.role} · sees: ${me.departments.join(", ")}`;
+  const cases = await api("/api/v1/cases");
+  $("queue").innerHTML = cases.map((c) => `<div class="case ${c.case_id === selected ? "sel" : ""}" data-id="${c.case_id}">
+    <div class="row"><b>${esc(c.case_id)}</b>${badges(c)}</div>
+    <div class="muted">${esc(c.summary)} · ${esc(c.customer.name)} · sentiment ${c.signals.sentiment}</div></div>`).join("") || "<div class='muted'>No cases in your scope.</div>";
+  document.querySelectorAll(".case").forEach((el) => el.onclick = () => openCase(el.dataset.id));
+  if (me.permissions.includes("dashboard:read")) loadDash(); else $("dash").innerHTML = "<h2>Dashboard</h2><div class='muted'>Managers only.</div>";
+}
+async function loadDash() {
+  const m = await api("/api/v1/dashboard");
+  const lat = Object.entries(m.pipeline_latency_ms).map(([k, v]) => `${k} ${v.avg}/${v.p95} ms`).join(" · ");
+  $("dash").innerHTML = `<h2>Operations dashboard</h2><div class="grid">
+    ${[["Cases", m.cases], ["Awaiting human", m.awaiting_human], ["Management", m.management_attention], ["SLA breaches", m.sla_breaches],
+       ["High churn risk", m.high_churn_risk], ["Avg sentiment", m.avg_sentiment]].map(([k, v]) => `<div class="stat"><span class="muted">${k}</span><b>${v}</b></div>`).join("")}
+    </div><p class="muted">By department: ${esc(JSON.stringify(m.by_department))}<br>Decisions: ${esc(JSON.stringify(m.by_decision))}<br>Pipeline latency avg/p95: ${esc(lat)}</p>`;
+}
+async function openCase(id) {
+  selected = id;
+  try {
+    const c = await api(`/api/v1/cases/${id}`);
+    const s = c.signals;
+    const actions = c.status === "pending_approval" ? ["approve", "reject"] : (["open", "pending_review"].includes(c.status) ? ["resolve"] : []);
+    $("detail").innerHTML = `<h2>${esc(c.case_id)}</h2><div class="row">${badges(c)}</div>
+      <p class="muted">${esc(c.customer.name)} (${esc(c.customer.tier)}) · ${esc(c.customer.email)}${c.pii_masked ? " · PII masked for your role" : ""}
+      ${c.order ? ` · order ${esc(c.order.order_id)} ${esc(c.order.product_name)} ₹${c.order.price}` : ""}</p>
+      ${c.conversation.map((t) => `<div class="turn ${t.speaker}"><b>${t.speaker}:</b> ${esc(t.text)}</div>`).join("")}
+      <h2 style="margin-top:12px">Signals</h2>
+      <table><tr><th>Theme</th><td>${esc(s.primary_theme)} ${esc(JSON.stringify(s.theme_evidence))}</td></tr>
+      <tr><th>Sentiment</th><td>${s.sentiment} (${esc(s.sentiment_label)})</td></tr>
+      <tr><th>Escalation</th><td>${esc(s.escalation_risk.level)} ${esc(s.escalation_risk.evidence.join(", "))}</td></tr>
+      <tr><th>Churn</th><td>${esc(s.churn_risk.level)} ${esc(s.churn_risk.evidence.join(", "))}</td></tr>
+      <tr><th>Routing</th><td>${esc(c.routing.reasons.join("; "))}</td></tr></table>
+      ${c.policy_checks.length ? `<h2 style="margin-top:12px">Policy checks</h2><table>${c.policy_checks.map((p) => `<tr><td>${esc(p.status)}</td><td>${esc(p.rule)}</td><td>${esc(p.detail)}</td></tr>`).join("")}</table>` : ""}
+      <h2 style="margin-top:12px">Grounded guidance</h2><div>${esc(c.kb_answer.answer)}</div>
+      <h2 style="margin-top:12px">Trace</h2><div class="muted">${c.trace.map((t) => `${esc(t.stage)} ${t.duration_ms} ms`).join(" → ")}</div>
+      <h2 style="margin-top:12px">Audit</h2><table>${c.events.map((e) => `<tr><td>${esc(e.ts)}</td><td>${esc(e.actor)}</td><td>${esc(e.action)}</td><td>${esc(e.from_status ?? "")} → ${esc(e.to_status)}</td><td>${esc(e.note)}</td></tr>`).join("")}</table>
+      ${actions.length ? `<h2 style="margin-top:12px">Action</h2><textarea id="note" rows="2" placeholder="Reason (required, goes to audit log)"></textarea>
+        <div class="row" style="margin-top:6px">${actions.map((a) => `<button class="${a === "reject" ? "alt" : ""}" data-a="${a}">${a}</button>`).join("")}</div><div id="actErr" class="err"></div>` : ""}`;
+    document.querySelectorAll("[data-a]").forEach((b) => b.onclick = async () => {
+      try { await api(`/api/v1/cases/${id}/actions`, {method: "POST", body: JSON.stringify({action: b.dataset.a, note: $("note").value})}); await loadQueue(); await openCase(id); }
+      catch (e) { $("actErr").textContent = e.message; }
+    });
+    loadQueue();
+  } catch (e) { $("detail").innerHTML = `<h2>Case</h2><div class="err">${esc(e.message)}</div>`; }
+}
+$("ask").onclick = async () => {
+  try { const a = await api(`/api/v1/kb/answer?q=${encodeURIComponent($("q").value)}`);
+    $("kb").innerHTML = `<div>${esc(a.answer)}</div><div class="muted">confidence: ${esc(a.confidence)} · ${esc(a.citations.join(", "))}</div>`; }
+  catch (e) { $("kb").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+};
+$("user").onchange = () => { selected = null; $("detail").innerHTML = "<h2>Case</h2><div class='muted'>Select a case from the queue.</div>"; loadQueue(); };
+loadQueue();
+</script>
+</body>
+</html>

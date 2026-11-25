@@ -1,11 +1,11 @@
-# RefundPilot AI — Project Instructions
+# E-commerce Customer Intelligence Platform — Project Instructions
 
 Concise project context for Claude Code. Global rules still apply.
 
 ## Purpose
 
-A **controlled** AI customer-support agent for e-commerce refund decisions (built
-for the Workpodd Full-Stack AI assessment). It verifies CRM data + order data +
+Customer-operations platform (see README.md). Its customer-facing core is a
+**controlled** AI support agent for e-commerce refund decisions. It verifies CRM data + order data +
 the strict refund policy, then returns a decision (approved / denied / escalated /
 store_credit / warranty_support / already_cancelled) with a full, auditable
 reasoning trail. **Not a generic chatbot.**

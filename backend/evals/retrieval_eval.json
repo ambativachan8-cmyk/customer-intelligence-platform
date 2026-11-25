@@ -1,0 +1,30 @@
+{
+  "answerable": [
+    {"q": "How many days does standard delivery take?", "expect": "shipping_and_delivery#Delivery timelines"},
+    {"q": "Where can a customer see the courier tracking number?", "expect": "shipping_and_delivery#Tracking an order"},
+    {"q": "The order is a week late, what should support do?", "expect": "shipping_and_delivery#Delayed shipments"},
+    {"q": "Tracking says delivered but the customer never got the parcel", "expect": "shipping_and_delivery#Missing or not received packages"},
+    {"q": "Some items of a multi-item order have not arrived yet", "expect": "shipping_and_delivery#Partial deliveries"},
+    {"q": "Is a laptop still covered by warranty after the return period ends?", "expect": "warranty_and_defects#Manufacturer warranty"},
+    {"q": "The blender stopped working after one week", "expect": "warranty_and_defects#Defective or not working products"},
+    {"q": "The item arrived broken in transit", "expect": "warranty_and_defects#Damaged on arrival"},
+    {"q": "Can I get a replacement instead of my money back?", "expect": "warranty_and_defects#Replacement versus refund"},
+    {"q": "How long until a UPI refund shows up in my account?", "expect": "payments_and_refund_timelines#Refund processing time"},
+    {"q": "I was billed two times for one order", "expect": "payments_and_refund_timelines#Double charges and failed payments"},
+    {"q": "How is an order paid with a gift card refunded?", "expect": "payments_and_refund_timelines#Gift orders and store credit"},
+    {"q": "How do refunds work for cash on delivery orders?", "expect": "payments_and_refund_timelines#Cash on delivery"},
+    {"q": "The customer is not getting the login code on their phone", "expect": "account_and_app_support#Login and OTP problems"},
+    {"q": "The app crashes on the payment page", "expect": "account_and_app_support#App crashes and checkout errors"},
+    {"q": "A customer wants all their personal data deleted", "expect": "account_and_app_support#Account deletion and data requests"},
+    {"q": "Which cases need a response within 4 hours?", "expect": "escalation_and_service_standards#Priorities and response targets"},
+    {"q": "When should an agent involve the operations manager?", "expect": "escalation_and_service_standards#When to escalate to a manager"},
+    {"q": "Who can approve a refund above the high-value threshold?", "expect": "escalation_and_service_standards#Approval authority"},
+    {"q": "What is the refund window for electronics?", "expect": "refund_policy#Rules"}
+  ],
+  "unanswerable": [
+    "What is the capital of France?",
+    "Write me a poem about the sea",
+    "Which stock should I buy today?",
+    "How do I cook chicken biryani?"
+  ]
+}

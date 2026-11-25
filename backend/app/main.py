@@ -18,8 +18,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+import os
+
 from . import config, database, llm, policy
 from .agent import graph
+from .intelligence import rbac, store as intel_store
+from .intelligence.api import console_router, load_synthetic, router as intel_router
 from .schemas import (
     ChatRequest,
     ChatResponse,
@@ -30,11 +34,18 @@ from .schemas import (
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    rbac.auth_mode()  # fail fast on invalid or unsafe auth configuration
     database.init_db()
+    intel_store.init()
+    if os.getenv("CIP_AUTOLOAD", "1") == "1" and not intel_store.all_cases():
+        load_synthetic()  # synthetic demo data only
     yield
 
 
-app = FastAPI(title=config.APP_NAME, version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="E-commerce Customer Intelligence Platform", version="2.0.0", lifespan=lifespan)
+
+app.include_router(intel_router)
+app.include_router(console_router)
 
 app.add_middleware(
     CORSMiddleware,
