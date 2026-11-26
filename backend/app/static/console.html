@@ -63,6 +63,8 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const chips = (o) => Object.entries(o).map(([k, v]) => `<span class="badge">${esc(k.replace(/_/g, " "))} ${v}</span>`).join(" ");
+const evidence = (o) => Object.entries(o).map(([k, v]) => `${k.replace(/_/g, " ")}: ${v.join(", ")}`).join(" · ");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let selected = null;
 async function api(path, opts = {}) {
@@ -93,7 +95,9 @@ async function loadDash() {
   $("dash").innerHTML = `<h2>Operations dashboard</h2><div class="grid">
     ${[["Cases", m.cases], ["Awaiting human", m.awaiting_human], ["Management", m.management_attention], ["SLA breaches", m.sla_breaches],
        ["High churn risk", m.high_churn_risk], ["Avg sentiment", m.avg_sentiment]].map(([k, v]) => `<div class="stat"><span class="muted">${k}</span><b>${v}</b></div>`).join("")}
-    </div><p class="muted">By department: ${esc(JSON.stringify(m.by_department))}<br>Decisions: ${esc(JSON.stringify(m.by_decision))}<br>Pipeline latency avg/p95: ${esc(lat)}</p>`;
+    </div><div class="row" style="margin-top:10px"><span class="muted">Departments</span> ${chips(m.by_department)}</div>
+    <div class="row" style="margin-top:6px"><span class="muted">Decisions</span> ${chips(m.by_decision)}</div>
+    <p class="muted">Pipeline latency avg/p95: ${esc(lat)}</p>`;
 }
 async function openCase(id) {
   selected = id;
@@ -106,7 +110,7 @@ async function openCase(id) {
       ${c.order ? ` · order ${esc(c.order.order_id)} ${esc(c.order.product_name)} ₹${c.order.price}` : ""}</p>
       ${c.conversation.map((t) => `<div class="turn ${t.speaker}"><b>${t.speaker}:</b> ${esc(t.text)}</div>`).join("")}
       <h2 style="margin-top:12px">Signals</h2>
-      <table><tr><th>Theme</th><td>${esc(s.primary_theme)} ${esc(JSON.stringify(s.theme_evidence))}</td></tr>
+      <table><tr><th>Theme</th><td>${esc(s.primary_theme.replace(/_/g, " "))}${Object.keys(s.theme_evidence).length ? ` <span class="muted">(${esc(evidence(s.theme_evidence))})</span>` : ""}</td></tr>
       <tr><th>Sentiment</th><td>${s.sentiment} (${esc(s.sentiment_label)})</td></tr>
       <tr><th>Escalation</th><td>${esc(s.escalation_risk.level)} ${esc(s.escalation_risk.evidence.join(", "))}</td></tr>
       <tr><th>Churn</th><td>${esc(s.churn_risk.level)} ${esc(s.churn_risk.evidence.join(", "))}</td></tr>

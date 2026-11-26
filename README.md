@@ -1,51 +1,90 @@
 # E-commerce Customer Intelligence Platform
 
-Customer-operations software for an e-commerce support organization. Every customer conversation
-(chat, email or call transcript) is turned into a routed, policy-checked case:
+**Customer-operations software for e-commerce support teams.** Every customer conversation (chat, email or
+call) becomes a routed case: an owner, a priority, an SLA target, guidance grounded in company policy, a
+policy-controlled decision where one is needed, and a full audit trail.
 
-```
-conversation ─► signals ─► grounded retrieval ─► department routing ─► refund policy engine
-            (theme, sentiment,  (BM25 over policy    (support, refunds,     (deterministic, 11 checks,
-             escalation, churn)  and SOPs, cited)     technical ops, mgmt)   6 outcomes)
-                                                                │
-          case + audit trail + trace spans ◄─────────────────────┘
-                     │
-   role-scoped queues ─► human approval (authority by role and order value) ─► audit log ─► dashboard
-```
+![Operations console: manager view of a high-value refund awaiting approval](docs/images/console-manager-case.png)
 
-Everything runs on **synthetic demonstration data**: 15 mock CRM customers, 16 orders, 32 customer
-conversations and a synthetic policy and SOP knowledge base. No real customer data is used.
+## The problem
+
+Support teams at online retailers handle large volumes of refund, delivery, billing and technical
+conversations. Three things go wrong at scale:
+
+- **Routing:** urgent, angry or churn-risk customers wait in the same queue as routine questions.
+- **Consistency:** agents apply refund policy unevenly.
+- **Control:** "AI agents" either do too little or are trusted with decisions they should not make.
+
+This platform treats AI as one controlled component inside a governed operations workflow, not as the
+decision maker.
+
+**Intended users:** support agents, refund specialists, technical-operations engineers and operations
+managers.
 
 ## What it does
 
-| Capability | How |
+| Capability | What happens |
 |---|---|
-| Conversation intelligence | Deterministic theme, sentiment, escalation-risk, churn-risk and feature-request scoring, with the terms that triggered each score (`app/intelligence/signals.py`) |
-| Grounded retrieval | BM25 over policy and SOP sections; extractive answers with a citation per sentence; refuses below a confidence threshold (`retrieval.py`) |
-| Departmental routing | Support, refunds, technical operations, plus a management-attention flag for legal/chargeback threats, premium churn risk, high-value orders and abuse flags; P1–P3 priority with SLA targets (`pipeline.py`) |
-| Policy-controlled decisions | The refund policy engine decides: approved, denied, store credit, warranty support, already cancelled, or escalated. The LLM never decides (`app/policy.py`) |
-| Permission-aware access | Four roles with department scoping and permissions; PII masked for roles without `pii:read` (`rbac.py`) |
-| Human escalation | Escalated refunds wait in an approval queue; specialists approve up to the high-value threshold, managers above it and for abuse-flagged customers; every action needs a reason and is audited |
-| Observability | Every pipeline stage is timed and stored as a trace span; the dashboard reports volumes, decisions, SLA breaches and per-stage latency (avg/p95) |
-| Customer-facing agent | The original LangGraph refund agent (10-node state graph, CRM and order tools, LLM optional) still powers `/chat` (see [docs/REFUND_AGENT.md](docs/REFUND_AGENT.md)) |
+| **Conversation intelligence** | Scores every conversation for theme, sentiment, escalation risk, churn risk and feature requests, and shows the words that triggered each score |
+| **Departmental routing** | Routes each case to support, refunds, technical operations or management, with P1–P3 priority and SLA targets; legal threats, chargebacks, high-value orders and at-risk premium customers get management attention |
+| **CRM and order integration** | Ties each conversation to the customer record and the order it concerns |
+| **Policy-controlled decisions** | A deterministic refund-policy engine decides (approve, deny, store credit, warranty, already cancelled, or escalate). The LLM never decides |
+| **Grounded guidance** | Retrieves the relevant policy or SOP section for each case and answers questions with a citation for every sentence. It refuses when evidence is thin instead of guessing |
+| **Human approval** | Escalated refunds wait for a person. Specialists approve up to a value threshold; managers approve above it and for customers flagged for refund abuse. Every action needs a reason and is audited |
+| **Permission-aware access** | Each role sees only its department's queue; customer PII is masked for roles that do not need it |
+| **Operations visibility** | Dashboard of volumes, decision mix, SLA breaches and per-stage latency, built from traces of every pipeline stage |
+| **Customer-facing agent** | A LangGraph refund agent with CRM and order tools serves customers in chat, under the same policy engine |
 
-## Identity and roles
+## Architecture
 
-| Mode | Set with | How a caller is identified |
-|---|---|---|
-| `token` (default) | `CIP_AUTH=token`, `CIP_API_TOKENS="token=user_id,..."` | `Authorization: Bearer <token>`, compared in constant time; tokens shorter than 16 characters are ignored |
-| `demo` | `CIP_AUTH=demo` | `X-User` header, used by the console's role switcher. Refused at startup when `CIP_ENV=production` |
+```mermaid
+flowchart LR
+  C[Customer conversation<br/>chat · email · call] --> S[Signals<br/>theme · sentiment<br/>escalation · churn]
+  S --> R[Grounded retrieval<br/>policy + SOP, cited]
+  R --> RT[Routing<br/>department · priority · SLA]
+  RT --> P{Refund case?}
+  P -- yes --> PE[Deterministic policy engine<br/>CRM + order records]
+  P -- no --> Q
+  PE -- auto-resolved --> A[(Case + audit trail<br/>+ trace spans)]
+  PE -- escalated --> Q[Role-scoped queues]
+  Q --> H[Human action<br/>approve · reject · resolve<br/>authority by role and value]
+  H --> A
+  A --> D[Operations dashboard]
+```
 
-SSO/OIDC would map identity-provider claims onto the same users. The authorization checks do not change.
+**Key design decisions:**
+- **Deterministic where it matters.** Refund decisions, routing and permissions are plain code with tests;
+  the language model only phrases replies in the customer chat.
+- **Evidence before answers.** Retrieval needs both a score threshold and at least two distinct query
+  terms in the evidence, so a single incidental word cannot ground an answer.
+- **Least privilege by default.** Token authentication, department scoping, value-based approval
+  authority, and PII masking enforced server-side, not in the UI.
+- **Observable by construction.** Every pipeline stage writes a timed trace span; the dashboard reads
+  those traces.
 
-| User | Role | Sees | Can |
-|---|---|---|---|
-| `asha.support` | support_agent | support queue, PII masked | resolve, search knowledge base |
-| `ravi.refunds` | refunds_specialist | refunds queue | approve/reject escalations up to the high-value threshold |
-| `neha.techops` | tech_ops_engineer | technical-ops queue, PII masked | resolve |
-| `maya.manager` | operations_manager | everything | high-value approvals, management reviews, reassign, dashboard, audit, ingest |
+## Screenshots
 
-## Run it
+| Support agent: scoped queue, masked PII, grounded guidance | Cited answer from the knowledge base |
+|---|---|
+| ![Support agent view](docs/images/console-support-agent.png) | ![Knowledge-base answer with citations](docs/images/console-knowledge-answer.png) |
+
+## Enterprise use cases
+
+- **Refund operations:** consistent policy application with human approval for high-value or risky cases.
+- **Escalation management:** surface legal threats, chargeback risk and repeat contacts within the SLA.
+- **Churn prevention:** flag at-risk premium customers for management before they leave.
+- **Agent assist:** give every agent the exact policy text that applies, with citations.
+- **Operations reporting:** decision mix, SLA breaches and pipeline health for team leads.
+
+## Technology
+
+**Backend:** Python, FastAPI, Pydantic, SQLite.
+**AI:** LangGraph (customer agent), optional OpenAI or local Ollama for phrasing.
+**Retrieval:** BM25 with a domain thesaurus and evidence gating.
+**Frontends:** Next.js and TypeScript (customer chat), HTML/JS operations console.
+**Testing:** pytest.
+
+## Run the demo
 
 ```bash
 cd backend
@@ -53,65 +92,39 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 CIP_AUTH=demo .venv/bin/uvicorn app.main:app --port 8000
 ```
 
-Open `http://localhost:8000/console` for the operations console, or `http://localhost:8000/docs` for the
-API. On first start the synthetic dataset is loaded automatically (`CIP_AUTH=demo` is needed for the
-console; `CIP_AUTOLOAD=0` disables the dataset). `POST /api/v1/demo/reset` (manager) reloads it.
+Then open:
+- `http://localhost:8000/console` for the operations console. Switch roles in the header to see each
+  team's view.
+- `http://localhost:8000/docs` for the API.
 
-## API (`/api/v1`)
+The synthetic dataset loads on first start.
 
-| Endpoint | Purpose |
-|---|---|
-| `GET /me` | Current user |
-| `GET /cases`, `GET /cases/{id}` | Role-scoped case list and detail |
-| `POST /cases/{id}/actions` | `approve`, `reject`, `resolve` or `reassign`, with a required `note` |
-| `GET /kb/answer?q=` | Grounded answer from the knowledge base |
-| `GET /dashboard` | Operations metrics (manager) |
-| `GET /audit` | Audit trail (manager) |
-| `POST /conversations` | Ingest a conversation (duplicate ids return 409) |
-| `POST /demo/reset` | Reload the synthetic dataset (manager) |
-
-## Retrieval quality
-
-`python evals/run_retrieval_eval.py` scores retrieval on 20 labelled questions and 4 off-topic ones.
-
-| Metric | Result |
-|---|---|
-| hit@1 | **0.90** |
-| hit@3 | **1.00** |
-| Off-topic refusal | **1.00** |
-
-An answer needs a BM25 score threshold **and** at least two distinct query terms in the evidence, so one
-incidental word cannot ground an answer. The eval set is small and written against this synthetic
-knowledge base; treat it as a regression gate, not a benchmark.
-
-## Tests
+## Evaluate it
 
 ```bash
-cd backend && python -m pytest -q
+cd backend
+python -m pytest -q                     # agent, policy, platform, security and retrieval-threshold tests
+python evals/run_retrieval_eval.py      # retrieval hit@1 / hit@3 and off-topic refusal
 ```
 
-97 tests: 76 for the refund agent and policy engine, and 21 for the platform:
-- signals and retrieval;
-- routing and policy outcomes;
-- bearer-token and demo authentication, including refusal of demo mode in production;
-- RBAC scoping, plus an exhaustive check that no unmasked PII reaches a support agent;
-- approval authority, management-review and action guards;
-- duplicate and malformed ingestion;
-- SLA breaches, trace coverage and the retrieval eval thresholds.
+Identity modes, roles, the API reference, evaluation results and test coverage are in
+[docs/ENGINEERING.md](docs/ENGINEERING.md). The customer-facing refund agent is documented in
+[docs/REFUND_AGENT.md](docs/REFUND_AGENT.md).
 
-Tests never call an LLM.
+## Scope and limitations
 
-## Scope and limits
-
-- Synthetic data only; all names and emails are fictional.
-- Identity is bearer tokens or a demo header, not SSO.
-- Retrieval is lexical (BM25). An embedding reranker would improve recall on paraphrased questions.
-- SQLite storage. PostgreSQL would be the production store.
-- Not deployed publicly yet.
+- **Demonstration environment:** synthetic data only (fictional customers, orders, conversations and
+  policies). Not deployed publicly.
+- **Identity:** bearer tokens, or a demo header for the local console. SSO/OIDC would map onto the same
+  roles.
+- **Retrieval:** lexical (BM25). An embedding re-ranker would improve recall on paraphrased questions. The
+  retrieval eval set is small and written against this knowledge base.
+- **Storage:** SQLite. PostgreSQL is the production path.
 
 ## Lineage
 
-This platform unifies three earlier implementations:
+The platform unifies three earlier pieces of work:
 - the RefundPilot policy-bound refund agent (this repository's history);
-- the signal model from [Transcript Intelligence](https://github.com/ambativachan8-cmyk/transcript-intelligence-ai);
+- the conversation-signal model from
+  [Transcript Intelligence](https://github.com/ambativachan8-cmyk/transcript-intelligence-ai);
 - the evidence-gated retrieval pattern from AI News Intel.

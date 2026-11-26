@@ -27,8 +27,8 @@ KB_QUERY = {
     "delivery_logistics": "missing package delayed delivery courier",
     "payment_billing": "double charged payment refund timeline",
     "account_technical": "login otp app crash checkout error",
-    "feedback_feature": "service standards communication",
-    "general_inquiry": "service standards communication",
+    "feedback_feature": "tone communication acknowledge next step summary",
+    "general_inquiry": "escalate operations manager premium customer churning"
 }
 
 
