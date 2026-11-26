@@ -92,6 +92,13 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 CIP_AUTH=demo .venv/bin/uvicorn app.main:app --port 8000
 ```
 
+On Windows (PowerShell):
+
+```powershell
+python -m venv .venv; .venv\Scripts\pip install -r requirements.txt
+$env:CIP_AUTH="demo"; .venv\Scripts\uvicorn app.main:app --port 8000
+```
+
 Then open:
 - `http://localhost:8000/console` for the operations console. Switch roles in the header to see each
   team's view.
